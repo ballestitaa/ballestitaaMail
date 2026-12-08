@@ -1,0 +1,49 @@
+name = "buzon"
+main = "src/index.ts"
+compatibility_date = "2025-11-01"
+
+# Worker en https://buzon.<tu-subdominio>.workers.dev mientras pruebas.
+workers_dev = true
+
+# Cuando todo funcione, descomenta para servirlo en mail.ballestitaa.dev.
+# OJO: al desplegar, Cloudflare crea automáticamente el registro DNS de
+# mail.ballestitaa.dev (no toca el apex ni www, que siguen en Vercel).
+# routes = [
+#   { pattern = "mail.ballestitaa.dev", custom_domain = true }
+# ]
+
+# Frontend estático (public/). run_worker_first = true hace que TODA
+# petición pase primero por el Worker, que exige login antes de servirlo.
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "buzon"
+database_id = "REEMPLAZA_CON_EL_ID_DE_wrangler_d1_create"
+migrations_dir = "migrations"
+
+# R2 solo para adjuntos > 100 KB y HTML enormes. Si no quieres activar R2,
+# borra este bloque: el Worker guardará en D1 adjuntos de hasta ~1,5 MB y
+# de los más grandes solo los metadatos.
+[[r2_buckets]]
+binding = "ATTACHMENTS"
+bucket_name = "buzon-adjuntos"
+
+[vars]
+MAIL_DOMAIN = "ballestitaa.dev"
+FROM_NAME = "Santiago Ballesta"
+# Las direcciones (remitentes, etiquetas, por defecto) se gestionan desde el buzón:
+# menú "Gestionar direcciones" (tabla `addresses` en D1). Esto es solo el respaldo
+# si esa tabla estuviera vacía.
+DEFAULT_FROM = "santi@ballestitaa.dev"
+# Límites del plan gratis de Resend (el Worker se niega a pasarlos)
+DAILY_SEND_LIMIT = "100"
+MONTHLY_SEND_LIMIT = "3000"
+
+# Secretos (NO aquí): APP_PASSWORD, SESSION_SECRET, RESEND_API_KEY
+#   npx wrangler secret put APP_PASSWORD
+#   npx wrangler secret put SESSION_SECRET
+#   npx wrangler secret put RESEND_API_KEY

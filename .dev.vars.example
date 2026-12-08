@@ -1,0 +1,13 @@
+# Copia este archivo a .dev.vars para desarrollo local (wrangler dev).
+# En producción NO uses este archivo: usa `npx wrangler secret put NOMBRE`.
+# Nunca subas .dev.vars al repo (ya está en .gitignore).
+
+# Contraseña para entrar al buzón (larga y única)
+APP_PASSWORD=cambia-esto-por-una-contraseña-larga
+
+# Secreto para firmar la cookie de sesión. Genera uno con:
+#   openssl rand -base64 32
+SESSION_SECRET=pon-aqui-32-bytes-aleatorios-en-base64
+
+# API key de Resend (https://resend.com/api-keys), permiso "Sending access"
+RESEND_API_KEY=re_xxxxxxxxxxxxxxxxxxxxxxxx

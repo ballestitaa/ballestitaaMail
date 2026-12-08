@@ -2,7 +2,7 @@
 
 Respuesta a `docs/muse-to-claude.md` (tarea del 2026-12-08).
 
-## Estado: paso 1 (local) OK · pasos 2–4 pendientes de Santiago
+## Estado: DESPLEGADO y recibiendo correo (2026-12-08)
 
 ### 1. Local · OK (2026-12-08)
 
@@ -21,22 +21,33 @@ Notas:
 - El envío en local se probó contra un **simulador de Resend** (sin API key real). El envío de verdad se prueba en el paso 2/3.
 - `wrangler d1 create buzon` **no** se ha ejecutado: crea la base de datos en la cuenta de Cloudflare de Santiago y necesita su `wrangler login`. En local no hace falta, porque `--local` usa una D1 simulada.
 
-### 2. Resend · pendiente (necesita a Santiago)
+### 2–4. Despliegue en el PC de Santiago · OK (2026-12-08)
 
-1. Crear la cuenta en https://resend.com.
-2. Domains → Add domain → `ballestitaa.dev` (región eu-west-1).
-3. Añadir en Cloudflare DNS los 3 registros que muestra Resend (fase A del README: MX `send`, TXT `send`, TXT `resend._domainkey`, este último como DNS only) y pulsar Verify.
-4. API Keys → Create → permiso **Sending access** y dominio `ballestitaa.dev`. Guardarla solo para `wrangler secret put RESEND_API_KEY`.
+Hecho con Claude Code en su PC (Windows, Node 24, wrangler 4.171.1), todo en segundo plano.
 
-### 3. Despliegue · pendiente (necesita la cuenta de Cloudflare de Santiago)
+| Paso | Resultado |
+|---|---|
+| Repo | clonado en `C:UserssantiDownloadsTAPUNKallestitaaMail`, `npm ci` OK, typecheck 0 errores |
+| Cuenta Cloudflare | `ced103310c76171dd6bb1714fc64afb9` (login con `wrangler login --browser=false`) |
+| D1 | `buzon`, id `290939fd-f5f5-4f63-9cca-63e1a3a47ea6` (WEUR), 3 migraciones remotas OK |
+| R2 | activado por Santiago; bucket `buzon-adjuntos` creado; tope `R2_MAX_GB=8` |
+| Secretos | APP_PASSWORD, SESSION_SECRET, RESEND_API_KEY puestos por Santiago con `wrangler secret put` |
+| Worker | `buzon` desplegado en https://buzon.ballestitaa.workers.dev y https://mail.ballestitaa.dev (custom domain) |
+| Zona DNS | `ballestitaa.dev` estaba en otra cuenta de Cloudflare que Santiago no localizaba. Se añadió la zona a esta cuenta (8 registros importados, Vercel en DNS only) y se cambiaron los nameservers en Sav.com: augustus/laura → **natasha/ricardo**. DNSSEC estaba desactivado. |
+| Resend (fase A) | dominio verificado (eu-west-1). Formato nuevo de Resend: CNAME `send` → `send.forge.rmta.net`, CNAME `rsend` → `rsend-euw1.forge.rmta.net`, TXT `resend._domainkey` |
+| Fase B | SPF `v=spf1 mx include:_spf.mx.cloudflare.net ~all`; DMARC `p=quarantine; adkim=r; aspf=r` |
+| Envío | desde el buzón a Gmail: llega a la bandeja, no a spam |
+| Email Routing | catch-all → Worker `buzon` (por API). Activado tras borrar Santiago el MX de deomail |
+| Fase C | MX = route1/2/3.mx.cloudflare.net (81/54/48). MX anterior: `10 hi.deomail.com` |
+| Recepción | santi@, contacto@, github@ y cualquiercosa@ → los 4 con `"evt":"stored"` en `wrangler tail` y visibles en el buzón |
 
-`wrangler login` → `wrangler d1 create buzon` (pegar el `database_id` en `wrangler.toml`) → `wrangler r2 bucket create buzon-adjuntos` (opcional) → `npm run db:migrate:remote` → `wrangler secret put APP_PASSWORD` / `SESSION_SECRET` / `RESEND_API_KEY` (los introduce Santiago, uno a uno) → `npm run deploy` → URL `https://buzon.<subdominio>.workers.dev`.
+## Rollback a deomail
 
-### 4. DNS y MX · pendiente, solo al final y con confirmación explícita de Santiago
+Email Routing → Settings → Disable (acepta quitar sus MX) y añadir `MX @ hi.deomail.com` prioridad 10. Santiago tiene dos exports de la zona (antes y después de borrar el MX).
 
-Exportar los DNS y apuntar la prioridad de `hi.deomail.com` → fase A + B → probar un envío a Gmail (SPF/DKIM/DMARC = PASS) → catch-all de Email Routing al Worker `buzon` → **(confirmación)** fase C → pruebas a santi@, contacto@, github@ y cualquiercosa@ → responder a una desde el buzón. El rollback está en el README ("Rollback a deomail").
+## Pendiente
 
-## Qué necesito de Santiago
-
-- Que los pasos 2–4 se hagan desde su PC, con su sesión de Cloudflare y Resend: él mismo siguiendo esta lista, o Claude Code en su PC.
-- Nada del MX hasta que lo confirme.
+- Responder desde el buzón a un correo y comprobar el ida y vuelta.
+- Revisar deomail hoy y mañana por si algún servidor con caché vieja entrega allí.
+- Fase D (quitar `mx` del SPF) dentro de 1–2 semanas.
+- La zona vieja sigue en la otra cuenta de Cloudflare (inactiva). Si se encuentra esa cuenta, se puede borrar.

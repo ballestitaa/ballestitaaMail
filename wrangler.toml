@@ -8,9 +8,9 @@ workers_dev = true
 # Cuando todo funcione, descomenta para servirlo en mail.ballestitaa.dev.
 # OJO: al desplegar, Cloudflare crea automáticamente el registro DNS de
 # mail.ballestitaa.dev (no toca el apex ni www, que siguen en Vercel).
-# routes = [
-#   { pattern = "mail.ballestitaa.dev", custom_domain = true }
-# ]
+routes = [
+  { pattern = "mail.ballestitaa.dev", custom_domain = true }
+]
 
 # Frontend estático (public/). run_worker_first = true hace que TODA
 # petición pase primero por el Worker, que exige login antes de servirlo.

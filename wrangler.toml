@@ -22,7 +22,7 @@ run_worker_first = true
 [[d1_databases]]
 binding = "DB"
 database_name = "buzon"
-database_id = "REEMPLAZA_CON_EL_ID_DE_wrangler_d1_create"
+database_id = "290939fd-f5f5-4f63-9cca-63e1a3a47ea6"
 migrations_dir = "migrations"
 
 # R2 solo para adjuntos > 100 KB y HTML enormes. Si no quieres activar R2,

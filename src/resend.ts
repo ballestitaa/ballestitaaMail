@@ -1,6 +1,7 @@
 import type { Env } from './env';
 import { senders } from './addresses';
 import { r2HasRoom } from './receive';
+import { type Profile, profileSignature } from './profiles';
 import { getSignature } from './signatures';
 import { escapeHtml, json, makeSnippet, newId } from './util';
 
@@ -63,7 +64,7 @@ interface SendBody {
   text?: string;
   reply_to_id?: string;
   idempotency_key?: string;
-  /** id de una firma de src/signatures.ts */
+  /** id de una firma de src/signatures.ts, o "profile" para la firma del perfil activo */
   signature?: string;
   attachments?: { filename: string; content_type?: string; content: string }[];
 }
@@ -115,7 +116,7 @@ export async function getQuota(env: Env) {
   return { ...used, dayLimit: Number(env.DAILY_SEND_LIMIT || 100), monthLimit: Number(env.MONTHLY_SEND_LIMIT || 3000) };
 }
 
-export async function handleSend(req: Request, env: Env): Promise<Response> {
+export async function handleSend(req: Request, env: Env, profile: Profile | null = null): Promise<Response> {
   let body: SendBody;
   try {
     body = await req.json();
@@ -127,7 +128,8 @@ export async function handleSend(req: Request, env: Env): Promise<Response> {
   const from = (body.from || def.address).trim().toLowerCase();
   const sender = allowed.find((a) => a.address === from);
   if (!sender) return json({ error: `No puedes enviar desde ${from}. Actívala en "Gestionar direcciones".` }, 400);
-  const fromName = sender.display_name || env.FROM_NAME;
+  // El nombre del perfil manda sobre el de la dirección (cada persona firma con su nombre)
+  const fromName = profile?.display_name || sender.display_name || env.FROM_NAME;
 
   const to = addrList(body.to), cc = addrList(body.cc), bcc = addrList(body.bcc);
   const all = [...to, ...cc, ...bcc];
@@ -169,7 +171,7 @@ export async function handleSend(req: Request, env: Env): Promise<Response> {
 
   // Cuerpo + firma (antes de la cita) en texto y HTML
   const [mine, quoted] = splitQuote(rawText);
-  const sig = getSignature(body.signature, from);
+  const sig = body.signature === 'profile' ? profileSignature(profile, from) : getSignature(body.signature, from);
   const text = [mine, sig ? `-- \n${sig.text}` : '', quoted].filter(Boolean).join('\n\n');
   const html = wrapHtml(
     textToHtml(mine) +
@@ -208,12 +210,12 @@ export async function handleSend(req: Request, env: Env): Promise<Response> {
     env.DB.prepare('INSERT INTO send_log (ts, resend_id) VALUES (?, ?)').bind(now, resendId),
     env.DB.prepare(
       `INSERT INTO emails (id, message_id, in_reply_to, references_hdr, direction, from_addr, from_name, to_addr, cc_addr,
-         subject, date, received_at, body_text, body_html, snippet, is_read, label, category, size_bytes, has_attachments, resend_id)
-       VALUES (?, NULL, ?, ?, 'out', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'enviados', ?, ?, ?, ?)`,
+         subject, date, received_at, body_text, body_html, snippet, is_read, label, category, size_bytes, has_attachments, resend_id, profile_id)
+       VALUES (?, NULL, ?, ?, 'out', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'enviados', ?, ?, ?, ?, ?)`,
     ).bind(
       id, inReplyTo, references, from, fromName, to.join(', '), cc.join(', ') || null,
       subject, new Date(now).toISOString(), now, text, html, makeSnippet(mine || text), category,
-      text.length + attSizes.reduce((s, n) => s + n, 0), atts.length ? 1 : 0, resendId,
+      text.length + attSizes.reduce((s, n) => s + n, 0), atts.length ? 1 : 0, resendId, profile?.id ?? null,
     ),
   ];
   for (let i = 0; i < atts.length; i++) {

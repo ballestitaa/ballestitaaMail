@@ -36,7 +36,8 @@ CREATE TABLE IF NOT EXISTS emails (
   size_bytes      INTEGER,
   has_attachments INTEGER NOT NULL DEFAULT 0,
   filter_log      TEXT,                        -- reglas que se aplicaron (debug)
-  resend_id       TEXT                         -- id de Resend para enviados
+  resend_id       TEXT,                        -- id de Resend para enviados
+  profile_id      TEXT                         -- perfil que lo envió (migración 0004)
 );
 
 CREATE TABLE IF NOT EXISTS attachments (
@@ -85,3 +86,17 @@ CREATE TABLE IF NOT EXISTS addresses (
   created_at    INTEGER NOT NULL DEFAULT (unixepoch() * 1000)
 );
 CREATE INDEX IF NOT EXISTS idx_emails_envto ON emails(envelope_to, received_at DESC);
+
+-- Perfiles (migración 0004_perfiles.sql)
+CREATE TABLE IF NOT EXISTS profiles (
+  id            TEXT PRIMARY KEY,
+  name          TEXT NOT NULL,
+  color         TEXT NOT NULL DEFAULT '#8fb4ff',
+  avatar        TEXT,                           -- data URL JPEG 160x160
+  display_name  TEXT,
+  default_from  TEXT,
+  addresses     TEXT NOT NULL DEFAULT '[]',     -- JSON ([] = todas)
+  signature     TEXT,
+  sort          INTEGER NOT NULL DEFAULT 0,
+  created_at    INTEGER NOT NULL DEFAULT (unixepoch() * 1000)
+);

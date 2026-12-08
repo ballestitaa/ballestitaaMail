@@ -43,6 +43,19 @@ El icono ⚙ (en el móvil, "Gestionar direcciones…" en el desplegable) abre e
 
 No hace falta tocar DNS para nada de esto: Email Routing ya manda todo el dominio al Worker (catch-all) y Resend permite enviar desde cualquier dirección del dominio verificado. Se guarda en la tabla `addresses` de D1 (migración `0003_direcciones.sql`), que viene con `santi@` (por defecto), `contacto@`, `github@` y `dmarc@` (solo recibir).
 
+### Perfiles
+
+Varias personas pueden usar el buzón con la misma contraseña, cada una con su perfil (como en Google o Netflix). Al entrar sale **¿Quién eres?**; luego se cambia desde la foto de arriba a la derecha.
+
+Cada perfil tiene:
+- **Foto** (se recorta y reduce a 160×160 en el navegador) o, si no hay, su inicial sobre un **color**.
+- **Nombre al enviar**: lo que ven los destinatarios. Manda sobre el nombre de la dirección.
+- **Remitente por defecto** al redactar.
+- **Direcciones que ve**: si marcas alguna, ese perfil solo ve lo que llega a ellas (y lo que se envía desde ellas), con sus propios contadores. Sin ninguna marcada, ve todo.
+- **Firma** propia en texto (`{{email}}` pone la dirección desde la que envías). Aparece en el redactor como "Firma de …" y se elige sola.
+
+En "Enviados" se ve qué perfil mandó cada correo. Los perfiles se gestionan en **Gestionar perfiles** (menú de la foto) y se guardan en la tabla `profiles` (migración `0004_perfiles.sql`, que crea el perfil "Santiago"). Ojo: no es control de acceso, cualquiera con la contraseña puede entrar en cualquier perfil.
+
 ## Guía rápida: de cero a funcionando
 
 Lo que se monta, todo en planes gratuitos y sin Google Workspace ni planes de pago de Cloudflare:

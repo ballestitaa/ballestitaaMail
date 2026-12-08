@@ -244,3 +244,54 @@ details.tech dd{margin:0;overflow-wrap:anywhere}
 .aura{position:fixed;inset:0;background:radial-gradient(55% 40% at 78% 0%,var(--sel),transparent 70%);pointer-events:none;z-index:-1}
 
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
+
+/* ---------- perfiles ---------- */
+.pav{--pc:#8fb4ff;width:32px;height:32px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;flex:none;overflow:hidden;background:color-mix(in srgb,var(--pc) 22%,var(--card));color:var(--pc);font:600 .9rem var(--d);text-transform:uppercase;user-select:none}
+.pav img{width:100%;height:100%;object-fit:cover;display:block}
+.pav.lg{width:96px;height:96px;font-size:2.4rem}
+.pav.md{width:56px;height:56px;font-size:1.4rem}
+.me-btn{display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;border-radius:99px;border:0;background:none;cursor:pointer;padding:0}
+.me-btn:hover .pav{box-shadow:0 0 0 2px var(--accent-line)}
+.me-menu{min-width:260px}
+.me-head{display:flex;align-items:center;gap:.7rem;padding:.6rem .8rem .8rem;border-bottom:1px solid var(--line);margin-bottom:.35rem}
+.me-head b{display:block;font-weight:500}
+.me-head small{display:block;color:var(--dim);font-size:.8rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:170px}
+.me-menu .me-other{display:flex;align-items:center;gap:.6rem}
+.me-menu .me-other .pav{width:26px;height:26px;font-size:.75rem}
+#me-others:not(:empty){border-bottom:1px solid var(--line);margin-bottom:.35rem;padding-bottom:.35rem}
+
+.picker{position:fixed;inset:0;z-index:55;display:flex;align-items:center;justify-content:center;padding:2rem 1.25rem;background:var(--bg);opacity:0;pointer-events:none;transition:opacity .35s var(--ease)}
+.picker.open{opacity:1;pointer-events:auto}
+.picker-in{width:min(900px,100%);display:flex;flex-direction:column;align-items:center;gap:2.5rem}
+.picker h1{font:800 clamp(2.4rem,8vw,5rem)/.9 var(--d);letter-spacing:-.045em;margin:0;text-align:center}
+.picker h1 i{font-style:normal;color:var(--dim)}
+.picker-grid{display:flex;flex-wrap:wrap;justify-content:center;gap:1.5rem 2rem}
+.pick{display:flex;flex-direction:column;align-items:center;gap:.7rem;background:none;border:0;cursor:pointer;color:var(--mid);width:120px;padding:.5rem;border-radius:16px;transition:color .2s}
+.pick .pav{transition:box-shadow .25s var(--ease),transform .25s var(--ease)}
+.pick:hover,.pick:focus-visible{color:var(--fg)}
+.pick:hover .pav,.pick:focus-visible .pav{box-shadow:0 0 0 3px var(--fg);transform:translateY(-2px)}
+.pick span{font-weight:500;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.prof-row{display:grid;grid-template-columns:auto 1fr auto;gap:.75rem 1rem;padding:1rem 1.1rem;border-bottom:1px solid var(--line);align-items:start}
+.prof-row .photo{display:flex;flex-direction:column;align-items:center;gap:.4rem}
+.prof-row .photo .link{font-size:.78rem}
+.prof-row .fields{display:grid;grid-template-columns:1fr 1fr;gap:.5rem;min-width:0}
+.prof-row .fields .full{grid-column:1/-1}
+.prof-row input[type=text],.prof-row select,.prof-row textarea{color:var(--fg);width:100%;min-width:0;border-radius:12px;border:1px solid var(--line);background:var(--card);padding:.45rem .8rem;outline:none;font-size:.88rem}
+.prof-row input[type=text],.prof-row select{height:36px;border-radius:99px;padding-block:0}
+.prof-row textarea{min-height:76px;resize:vertical;line-height:1.45}
+.prof-row :is(input,select,textarea):focus{border-color:var(--accent)}
+.prof-row .lbl{display:flex;flex-direction:column;gap:.25rem;font-size:.75rem;color:var(--dim)}
+.prof-row .addrs{display:flex;flex-wrap:wrap;gap:.35rem .9rem}
+.prof-row .addrs label{display:inline-flex;align-items:center;gap:.35rem;font-size:.85rem;color:var(--mid);cursor:pointer}
+.prof-row input[type=checkbox]{accent-color:var(--accent);width:16px;height:16px}
+.prof-row input[type=color]{width:36px;height:24px;border:0;background:none;padding:0;cursor:pointer}
+.prof-row .acts{display:flex;flex-direction:column;gap:.4rem;align-items:flex-end}
+.prof-row.cur{background:var(--sel)}
+@media(max-width:760px){
+  .prof-row{grid-template-columns:auto 1fr}
+  .prof-row .fields{grid-column:1/-1;grid-template-columns:1fr}
+  .prof-row .acts{grid-column:2;grid-row:1;flex-direction:row;justify-content:flex-end}
+  .pav.lg{width:80px;height:80px;font-size:2rem}
+  .pick{width:100px}
+}

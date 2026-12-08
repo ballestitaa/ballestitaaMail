@@ -1,12 +1,13 @@
 import { deleteAddress, getAddressesWithCounts, saveAddress, senders } from './addresses';
 import type { Env } from './env';
 import { CATEGORIES } from './filters';
+import { deleteProfile, listProfiles, profileFromRequest, profileScope, saveProfile } from './profiles';
 import { getQuota, handleSend } from './resend';
 import { SIGNATURES } from './signatures';
 import { json } from './util';
 
 const LIST_COLS = `id, direction, from_addr, from_name, to_addr, subject, snippet, date, received_at,
-  is_read, is_archived, is_deleted, is_suspicious, label, category, has_attachments`;
+  is_read, is_archived, is_deleted, is_suspicious, label, category, has_attachments, profile_id`;
 
 type Folder = 'inbox' | 'archived' | 'sent' | 'trash' | 'suspicious' | 'all' | 'address';
 
@@ -22,7 +23,9 @@ function folderWhere(folder: Folder): string {
 }
 
 /** GET /api/emails?folder=&label=&from=&q=&unread=1&cursor=&limit= */
-async function listEmails(url: URL, env: Env): Promise<Response> {
+type Scope = { sql: string; args: unknown[] } | null;
+
+async function listEmails(url: URL, env: Env, scope: Scope): Promise<Response> {
   const p = url.searchParams;
   const folder = (p.get('folder') || 'inbox') as Folder;
   const where: string[] = [];
@@ -41,6 +44,8 @@ async function listEmails(url: URL, env: Env): Promise<Response> {
       args.push(addr, `${local}+%@${dom}`, addr);
     }
   } else where.push(folderWhere(folder));
+  // Perfil con direcciones propias: solo ve lo suyo
+  if (scope) { where.push(scope.sql); args.push(...scope.args); }
 
   const label = p.get('label');
   if (label) { where.push('label = ?'); args.push(label); }
@@ -79,7 +84,7 @@ async function getEmail(id: string, env: Env): Promise<Response> {
   const email = await env.DB.prepare(
     `SELECT id, message_id, in_reply_to, references_hdr, direction, envelope_from, envelope_to, from_addr, from_name,
        to_addr, cc_addr, reply_to_addr, subject, date, received_at, body_text, body_html, body_r2_key,
-       is_read, is_archived, is_deleted, is_suspicious, label, category, spf, dkim, dmarc, size_bytes, has_attachments, filter_log
+       is_read, is_archived, is_deleted, is_suspicious, label, category, spf, dkim, dmarc, size_bytes, has_attachments, filter_log, profile_id
      FROM emails WHERE id = ?`,
   ).bind(id).first<Record<string, unknown>>();
   if (!email) return json({ error: 'No encontrado' }, 404);
@@ -151,23 +156,25 @@ async function deleteEmail(id: string, env: Env): Promise<Response> {
   return json({ ok: true, deleted: true });
 }
 
-async function stats(env: Env): Promise<Response> {
+async function stats(env: Env, scope: Scope): Promise<Response> {
+  const sw = scope ? ` AND ${scope.sql}` : '';
+  const sa = scope ? scope.args : [];
   const [counts, labels, categories, quota] = await Promise.all([
     env.DB.prepare(
       `SELECT
          SUM(CASE WHEN is_deleted=0 AND is_archived=0 AND direction='in' AND is_read=0 THEN 1 ELSE 0 END) AS inbox_unread,
          SUM(CASE WHEN is_deleted=0 AND is_suspicious=1 AND is_read=0 THEN 1 ELSE 0 END) AS suspicious_unread,
          SUM(CASE WHEN is_deleted=1 THEN 1 ELSE 0 END) AS trash
-       FROM emails`,
-    ).first(),
+       FROM emails WHERE 1=1${sw}`,
+    ).bind(...sa).first(),
     env.DB.prepare(
       `SELECT label, COUNT(*) AS total, SUM(CASE WHEN is_read=0 THEN 1 ELSE 0 END) AS unread
-       FROM emails WHERE is_deleted=0 AND direction='in' GROUP BY label ORDER BY label`,
-    ).all(),
+       FROM emails WHERE is_deleted=0 AND direction='in'${sw} GROUP BY label ORDER BY label`,
+    ).bind(...sa).all(),
     env.DB.prepare(
       `SELECT category, COUNT(*) AS total, SUM(CASE WHEN is_read=0 THEN 1 ELSE 0 END) AS unread
-       FROM emails WHERE is_deleted=0 AND is_archived=0 AND direction='in' GROUP BY category`,
-    ).all(),
+       FROM emails WHERE is_deleted=0 AND is_archived=0 AND direction='in'${sw} GROUP BY category`,
+    ).bind(...sa).all(),
     getQuota(env),
   ]);
   return json({ counts, labels: labels.results, categories: categories.results, quota });
@@ -191,10 +198,13 @@ export async function handleApi(req: Request, env: Env, url: URL): Promise<Respo
   const path = url.pathname.replace(/\/+$/, '');
   const m = req.method;
 
-  if (m === 'GET' && path === '/api/emails') return listEmails(url, env);
-  if (m === 'GET' && path === '/api/stats') return stats(env);
+  if (m === 'GET' && path === '/api/profiles') return json({ profiles: await listProfiles(env) });
+  if (m === 'POST' && path === '/api/profiles') return saveProfile(req, env);
+  if (m === 'POST' && path === '/api/profiles/delete') return deleteProfile(req, env);
+  if (m === 'GET' && path === '/api/emails') return listEmails(url, env, profileScope(await profileFromRequest(req, env)));
+  if (m === 'GET' && path === '/api/stats') return stats(env, profileScope(await profileFromRequest(req, env)));
   if (m === 'GET' && path === '/api/config') return config(env);
-  if (m === 'POST' && path === '/api/send') return handleSend(req, env);
+  if (m === 'POST' && path === '/api/send') return handleSend(req, env, await profileFromRequest(req, env));
   if (m === 'GET' && path === '/api/addresses') return getAddressesWithCounts(env);
   if (m === 'POST' && path === '/api/addresses') return saveAddress(req, env);
   if (m === 'POST' && path === '/api/addresses/delete') return deleteAddress(req, env);

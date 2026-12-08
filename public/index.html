@@ -26,9 +26,16 @@
     <button class="icon" id="theme" type="button" title="Cambiar tema" aria-label="Cambiar tema">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
     </button>
-    <button class="icon" id="logout" type="button" title="Salir" aria-label="Salir">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>
-    </button>
+    <div class="menu me">
+      <button class="me-btn" id="me" type="button" title="Perfil" aria-label="Cambiar de perfil" aria-haspopup="true" aria-expanded="false"><span class="pav" id="me-av"></span></button>
+      <div class="menu-list me-menu" id="me-menu" hidden>
+        <div class="me-head" id="me-head"></div>
+        <div id="me-others"></div>
+        <button type="button" data-me="manage">Gestionar perfiles</button>
+        <button type="button" data-me="picker">Cambiar de perfil…</button>
+        <button type="button" data-me="logout" id="logout">Salir</button>
+      </div>
+    </div>
   </div>
 </header>
 
@@ -104,6 +111,27 @@
     </form>
   </div>
 </div>
+
+<!-- ¿Quién eres? (selector de perfil) -->
+<div class="picker" id="picker" aria-hidden="true">
+  <div class="picker-in" role="dialog" aria-labelledby="picker-title">
+    <h1 id="picker-title">¿Quién eres<i>?</i></h1>
+    <div class="picker-grid" id="picker-grid"></div>
+    <button class="btn" type="button" id="picker-manage">Gestionar perfiles</button>
+  </div>
+</div>
+
+<!-- Gestionar perfiles -->
+<div class="modal" id="prof-modal" aria-hidden="true">
+  <div class="modal-box" role="dialog" aria-labelledby="prof-title">
+    <div class="sheet-head"><b id="prof-title">Perfiles</b>
+      <button class="icon" type="button" id="prof-close" aria-label="Cerrar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+    <p class="modal-note">Cada persona elige su perfil al entrar: su foto, su nombre al enviar, su firma y las direcciones que ve. La contraseña es la misma para todos, así que sirve para separar y ordenar, no para esconder.</p>
+    <div id="prof-list"></div>
+    <div class="addr-add"><button class="btn p" type="button" id="prof-new">Nuevo perfil</button></div>
+  </div>
+</div>
+<input type="file" id="prof-photo" accept="image/*" hidden>
 
 <div id="toast" role="status"></div>
 </body>

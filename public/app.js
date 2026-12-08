@@ -34,14 +34,15 @@
     restore: svg('<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>'),
   };
   const CATS = { trabajo: 'Trabajo', clase: 'Clase', verificaciones: 'Verificaciones', compras: 'Compras', facturas: 'Facturas', otros: 'Otros' };
-  const state = { addrs: null, category: '', view: 'inbox', items: [], cursor: null, openId: null, open: null, config: null, stats: null, q: '', unread: '', showImages: false };
+  const state = { addrs: null, category: '', view: 'inbox', items: [], cursor: null, openId: null, open: null, config: null, stats: null, q: '', unread: '', showImages: false, profiles: [], profile: null };
 
   // ---------- red ----------
   const bar = $('#bar');
   async function api(path, opts = {}) {
     bar.className = 'on';
     try {
-      const r = await fetch(path, { ...opts, headers: { 'content-type': 'application/json', ...(opts.headers || {}) } });
+      const prof = state.profile ? { 'x-profile': state.profile.id } : {};
+      const r = await fetch(path, { ...opts, headers: { 'content-type': 'application/json', ...prof, ...(opts.headers || {}) } });
       if (r.status === 401) { location.href = '/login'; throw new Error('No autenticado'); }
       const data = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(data.error || `Error ${r.status}`);
@@ -80,8 +81,9 @@
   const localPart = (a) => a.split('@')[0];
   function addrList() {
     const d = state.addrs; if (!d) return [];
-    const list = d.addresses.map((a) => ({ key: 'addr:' + a.address, name: localPart(a.address), full: a.address, n: a.unread || 0 }));
-    if (d.other.total) list.push({ key: 'addr:*', name: 'Otras', full: 'Direcciones que no están en la lista', n: d.other.unread || 0 });
+    const mine = state.profile?.addresses?.length ? new Set(state.profile.addresses) : null;
+    const list = d.addresses.filter((a) => !mine || mine.has(a.address)).map((a) => ({ key: 'addr:' + a.address, name: localPart(a.address), full: a.address, n: a.unread || 0 }));
+    if (d.other.total && !mine) list.push({ key: 'addr:*', name: 'Otras', full: 'Direcciones que no están en la lista', n: d.other.unread || 0 });
     return list;
   }
   function unreadOf(key) {
@@ -210,7 +212,8 @@
     if (!m) { r.innerHTML = `<div class="placeholder">Ningún correo abierto</div>`; return; }
     const isOut = m.direction === 'out';
     const trash = !!m.is_deleted;
-    const name = isOut ? (state.config?.fromName || m.from_addr) : (m.from_name || m.from_addr);
+    const sentBy = isOut ? state.profiles.find((p) => p.id === m.profile_id) : null;
+    const name = isOut ? (m.from_name || sentBy?.name || state.config?.fromName || m.from_addr) : (m.from_name || m.from_addr);
     const initial = (name.trim()[0] || '?').toUpperCase();
     const btn = (a, icon, title, cls = '') => `<button class="icon ${cls}" data-a="${a}" title="${title}" aria-label="${title}">${icon}</button>`;
     const more = [
@@ -235,9 +238,9 @@
           <select id="catsel">${Object.entries(CATS).map(([k, n]) => `<option value="${k}" ${m.category === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
         ${m.is_suspicious ? `<div class="alert"><span>Posible suplantación: este correo no pasó las comprobaciones SPF ni DKIM. No abras enlaces ni adjuntos si no lo esperabas.</span></div>` : ''}
         <div class="from">
-          <div class="avatar">${esc(initial)}</div>
+          ${sentBy ? avatarHtml(sentBy, 'md') : `<div class="avatar">${esc(initial)}</div>`}
           <div class="who"><b>${esc(name)}</b> <span>${esc(isOut ? m.from_addr : (m.from_name ? m.from_addr : ''))}</span>
-            <small>para ${esc(m.to_addr)}${m.cc_addr ? ', cc ' + esc(m.cc_addr) : ''}</small></div>
+            <small>${sentBy ? `enviado por ${esc(sentBy.name)} · ` : ''}para ${esc(m.to_addr)}${m.cc_addr ? ', cc ' + esc(m.cc_addr) : ''}</small></div>
           <time title="${esc(fmtLong(m.received_at))}">${fmtShort(m.received_at)}</time>
         </div>
         <div id="body"></div>
@@ -261,7 +264,7 @@
       const fr = $('iframe', body);
       fr.addEventListener('load', () => {
         try {
-          const h = () => (fr.style.height = fr.contentDocument.documentElement.scrollHeight + 'px');
+          const h = () => { try { fr.style.height = fr.contentDocument.documentElement.scrollHeight + 'px'; } catch {} };
           h(); setTimeout(h, 300); setTimeout(h, 1500);
         } catch {}
       });
@@ -295,7 +298,7 @@
     try {
       switch (a) {
         case 'back': go(state.view); return;
-        case 'menu': { const l = $('.menu-list'); l.hidden = !l.hidden; return; }
+        case 'menu': { const l = $('#reader .menu-list'); l.hidden = !l.hidden; return; }
         case 'images': state.showImages = true; renderReader(); return;
         case 'reply': return openCompose('reply', m);
         case 'replyall': return openCompose('replyall', m);
@@ -326,7 +329,10 @@
       toast(`Movido a ${CATS[category]}`); renderList(); loadStats();
     } catch (err) { toast(err.message, true); }
   });
-  document.addEventListener('click', (e) => { if (!e.target.closest('.menu')) { const l = $('.menu-list'); if (l) l.hidden = true; } });
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('#reader .menu')) { const l = $('#reader .menu-list'); if (l) l.hidden = true; }
+    if (!e.target.closest('.me')) closeMeMenu();
+  });
 
   // ---------- redactar ----------
   const sheet = $('#sheet'), form = $('#compose');
@@ -344,7 +350,8 @@
     const cfg = state.config || { allowedFrom: [], defaultFrom: '' };
     const sendersList = cfg.senders || cfg.allowedFrom.map((a) => ({ address: a }));
     $('#c-from').innerHTML = sendersList.map((a) => `<option value="${esc(a.address)}">${esc(a.address)}</option>`).join('');
-    let from = cfg.defaultFrom, to = '', cc = '', subject = '', text = '';
+    const pf = state.profile?.default_from;
+    let from = pf && cfg.allowedFrom.includes(pf) ? pf : cfg.defaultFrom, to = '', cc = '', subject = '', text = '';
     // Si estás viendo una dirección concreta, redacta desde ella
     if (mode === 'new' && state.view.startsWith('addr:') && cfg.allowedFrom.includes(state.view.slice(5))) from = state.view.slice(5);
     compose = { replyToId: null, files: [], key: crypto.randomUUID() };
@@ -369,23 +376,31 @@
     $('#cc-field').hidden = !cc; $('#show-cc').hidden = !!cc;
     $('#from-field').hidden = cfg.allowedFrom.length < 2;
     const sigs = cfg.signatures || [];
-    $('#c-sig').innerHTML = `<option value="">Sin firma</option>` + sigs.map((g) => `<option value="${esc(g.id)}">Firma: ${esc(g.name)}</option>`).join('');
-    const savedSig = localStorage.getItem('signature');
-    $('#c-sig').value = savedSig !== null && (savedSig === '' || sigs.some((g) => g.id === savedSig)) ? savedSig : (sigs[0]?.id || '');
+    const own = state.profile?.signature ? `<option value="profile">Firma de ${esc(state.profile.name)}</option>` : '';
+    $('#c-sig').innerHTML = `<option value="">Sin firma</option>` + own + sigs.map((g) => `<option value="${esc(g.id)}">Firma: ${esc(g.name)}</option>`).join('');
+    const savedSig = localStorage.getItem(sigKey());
+    const validSig = (v) => v === '' || (v === 'profile' && !!own) || sigs.some((g) => g.id === v);
+    $('#c-sig').value = savedSig !== null && validSig(savedSig) ? savedSig : own ? 'profile' : (sigs[0]?.id || '');
     renderSigPreview();
     $('#c-from').value = from; $('#c-to').value = to; $('#c-cc').value = cc; $('#c-subject').value = subject; $('#c-text').value = text;
     renderFiles();
     sheet.classList.add('open'); sheet.setAttribute('aria-hidden', 'false');
     setTimeout(() => { (to ? $('#c-text') : $('#c-to')).focus(); if (to) $('#c-text').setSelectionRange(0, 0); }, 50);
   }
+  const sigKey = () => 'signature' + (state.profile ? ':' + state.profile.id : '');
   function renderSigPreview() {
-    const g = (state.config?.signatures || []).find((x) => x.id === $('#c-sig').value);
     const box = $('#c-sig-preview');
+    if ($('#c-sig').value === 'profile' && state.profile?.signature) {
+      box.hidden = false;
+      box.innerHTML = `<div style="font:14px/1.45 'Helvetica Neue',Helvetica,Arial,sans-serif;color:#444">${esc(state.profile.signature.replaceAll('{{email}}', $('#c-from').value)).split(/\r?\n/).join('<br>')}</div>`;
+      return;
+    }
+    const g = (state.config?.signatures || []).find((x) => x.id === $('#c-sig').value);
     box.hidden = !g;
     // HTML de firma: viene de src/signatures.ts (código propio), no de correos recibidos
     if (g) box.innerHTML = g.html.replaceAll(state.config.defaultFrom, esc($('#c-from').value || state.config.defaultFrom));
   }
-  $('#c-sig').onchange = () => { localStorage.setItem('signature', $('#c-sig').value); renderSigPreview(); };
+  $('#c-sig').onchange = () => { localStorage.setItem(sigKey(), $('#c-sig').value); renderSigPreview(); };
   $('#c-from').onchange = renderSigPreview;
   function closeCompose() { sheet.classList.remove('open'); sheet.setAttribute('aria-hidden', 'true'); }
   function renderFiles() {
@@ -479,6 +494,174 @@
   $('#addr-close').onclick = closeAddrs;
   modal.addEventListener('click', (e) => { if (e.target === modal) closeAddrs(); });
 
+  // ---------- perfiles ----------
+  const picker = $('#picker'), profModal = $('#prof-modal');
+  function avatarHtml(p, cls = '') {
+    const inner = p.avatar ? `<img src="${esc(p.avatar)}" alt="">` : esc((p.name || '?').trim()[0] || '?');
+    return `<span class="pav ${cls}" style="--pc:${esc(p.color || '#8fb4ff')}">${inner}</span>`;
+  }
+  async function loadProfiles() {
+    try { state.profiles = (await api('/api/profiles')).profiles || []; } catch (e) { toast(e.message, true); }
+    if (state.profile) state.profile = state.profiles.find((p) => p.id === state.profile.id) || null;
+  }
+  function renderMe() {
+    const p = state.profile;
+    $('#me-av').outerHTML = p ? avatarHtml(p).replace('class="pav ', 'id="me-av" class="pav ') : '<span class="pav" id="me-av">?</span>';
+    $('#me').title = p ? `Perfil: ${p.name}` : 'Perfil';
+    $('#me-head').innerHTML = p ? `${avatarHtml(p, 'md')}<div><b>${esc(p.name)}</b><small>${esc(p.addresses.length ? p.addresses.join(', ') : 'Ve todas las direcciones')}</small></div>` : '';
+    $('#me-others').innerHTML = state.profiles.filter((x) => x.id !== p?.id)
+      .map((x) => `<button type="button" class="me-other" data-pick="${esc(x.id)}">${avatarHtml(x)}${esc(x.name)}</button>`).join('');
+  }
+  function closeMeMenu() { $('#me-menu').hidden = true; $('#me').setAttribute('aria-expanded', 'false'); }
+  function setProfile(p) {
+    state.profile = p;
+    if (p) localStorage.setItem('profile', p.id);
+    renderMe();
+  }
+  async function switchProfile(id) {
+    const p = state.profiles.find((x) => x.id === id); if (!p) return;
+    const changed = state.profile?.id !== p.id;
+    setProfile(p); closePicker(); closeMeMenu();
+    if (!changed) return;
+    toast(`Hola, ${p.name}`);
+    state.loaded = false; state.openId = null; state.open = null;
+    if (location.hash && location.hash !== '#/inbox') go('inbox'); else await route();
+    loadStats();
+  }
+  function openPicker() {
+    $('#picker-grid').innerHTML = state.profiles.map((p) =>
+      `<button type="button" class="pick" data-pick="${esc(p.id)}">${avatarHtml(p, 'lg')}<span>${esc(p.name)}</span></button>`).join('');
+    picker.classList.add('open'); picker.setAttribute('aria-hidden', 'false');
+    setTimeout(() => $('.pick', picker)?.focus(), 50);
+  }
+  function closePicker() { picker.classList.remove('open'); picker.setAttribute('aria-hidden', 'true'); }
+  picker.addEventListener('click', (e) => { const b = e.target.closest('[data-pick]'); if (b) switchProfile(b.dataset.pick); });
+  $('#picker-manage').onclick = () => openProfiles();
+
+  $('#me').onclick = (e) => {
+    e.stopPropagation();
+    const m = $('#me-menu'); m.hidden = !m.hidden; $('#me').setAttribute('aria-expanded', String(!m.hidden));
+  };
+  $('#me-menu').addEventListener('click', async (e) => {
+    const pick = e.target.closest('[data-pick]');
+    if (pick) return switchProfile(pick.dataset.pick);
+    const b = e.target.closest('[data-me]'); if (!b) return;
+    closeMeMenu();
+    if (b.dataset.me === 'manage') openProfiles();
+    if (b.dataset.me === 'picker') openPicker();
+    if (b.dataset.me === 'logout') { localStorage.removeItem('profile'); await post('/api/logout').catch(() => {}); location.href = '/login'; }
+  });
+
+  // --- gestionar perfiles ---
+  const COLORS = ['#8fb4ff', '#c39bff', '#ffcf70', '#7fd8a6', '#ff9fc4', '#ff8f6b'];
+  let photoTarget = null; // fila que espera una foto
+  async function openProfiles() {
+    if (!state.addrs) { try { state.addrs = await api('/api/addresses'); } catch {} }
+    renderProfiles();
+    profModal.classList.add('open'); profModal.setAttribute('aria-hidden', 'false');
+  }
+  function closeProfiles() { profModal.classList.remove('open'); profModal.setAttribute('aria-hidden', 'true'); }
+  function profRow(p) {
+    const addrs = (state.addrs?.addresses || []).map((a) => a.address);
+    const senders = state.config?.senders || (state.config?.allowedFrom || []).map((a) => ({ address: a }));
+    const mine = new Set(p.addresses || []);
+    return `<div class="prof-row ${p.id && p.id === state.profile?.id ? 'cur' : ''}" data-id="${esc(p.id || '')}">
+      <div class="photo">
+        <span data-av>${avatarHtml(p, 'md')}</span>
+        <button type="button" class="link" data-photo>${p.avatar ? 'Cambiar foto' : 'Subir foto'}</button>
+        ${p.avatar ? '<button type="button" class="link" data-nophoto>Quitar foto</button>' : ''}
+        <input type="color" data-f="color" value="${esc(p.color || COLORS[0])}" title="Color" aria-label="Color del perfil">
+      </div>
+      <div class="fields">
+        <label class="lbl">Nombre del perfil<input type="text" data-f="name" value="${esc(p.name || '')}" maxlength="40" placeholder="Ana"></label>
+        <label class="lbl">Nombre al enviar<input type="text" data-f="display_name" value="${esc(p.display_name || '')}" maxlength="80" placeholder="${esc(state.config?.fromName || '')}"></label>
+        <label class="lbl full">Enviar por defecto desde<select data-f="default_from">${senders.map((s) => `<option value="${esc(s.address)}" ${s.address === p.default_from ? 'selected' : ''}>${esc(s.address)}</option>`).join('')}</select></label>
+        <div class="lbl full">Direcciones que ve (ninguna marcada = todas)
+          <div class="addrs">${addrs.map((a) => `<label><input type="checkbox" data-addr value="${esc(a)}" ${mine.has(a) ? 'checked' : ''}>${esc(a.split('@')[0])}@</label>`).join('') || 'No hay direcciones'}</div></div>
+        <label class="lbl full">Firma (texto; {{email}} pone la dirección desde la que envías)<textarea data-f="signature" maxlength="2000" placeholder="Un saludo,&#10;Tu nombre · Tu puesto">${esc(p.signature || '')}</textarea></label>
+      </div>
+      <div class="acts">
+        <button class="btn p" type="button" data-save>Guardar</button>
+        ${p.id ? `<button class="icon danger" type="button" data-del title="Borrar perfil" aria-label="Borrar perfil ${esc(p.name)}">${I.trash}</button>` : ''}
+      </div>
+    </div>`;
+  }
+  function renderProfiles(extra = null) {
+    $('#prof-list').innerHTML = state.profiles.map(profRow).join('') + (extra ? profRow(extra) : '');
+  }
+  $('#prof-new').onclick = () => {
+    if ($('.prof-row[data-id=""]')) return $('.prof-row[data-id=""] [data-f=name]').focus();
+    renderProfiles({ name: '', color: COLORS[state.profiles.length % COLORS.length], addresses: [], default_from: state.config?.defaultFrom });
+    const row = $('.prof-row[data-id=""]'); row.scrollIntoView({ block: 'nearest' }); $('[data-f=name]', row).focus();
+  };
+  function rowData(row) {
+    const old = state.profiles.find((p) => p.id === row.dataset.id) || {};
+    return {
+      id: row.dataset.id || undefined,
+      name: $('[data-f=name]', row).value,
+      display_name: $('[data-f=display_name]', row).value,
+      default_from: $('[data-f=default_from]', row).value,
+      color: $('[data-f=color]', row).value,
+      signature: $('[data-f=signature]', row).value,
+      addresses: [...row.querySelectorAll('[data-addr]:checked')].map((c) => c.value),
+      avatar: row.dataset.avatar !== undefined ? row.dataset.avatar : (old.avatar || null),
+      sort: old.sort ?? state.profiles.length,
+    };
+  }
+  $('#prof-list').addEventListener('click', async (e) => {
+    const row = e.target.closest('.prof-row'); if (!row) return;
+    if (e.target.closest('[data-photo]')) { photoTarget = row; $('#prof-photo').click(); return; }
+    if (e.target.closest('[data-nophoto]')) {
+      row.dataset.avatar = '';
+      const d = rowData(row); $('[data-av]', row).innerHTML = avatarHtml({ ...d, avatar: null }, 'md');
+      e.target.remove(); return;
+    }
+    if (e.target.closest('[data-save]')) {
+      try {
+        const r = await post('/api/profiles', rowData(row));
+        toast('Perfil guardado');
+        await loadProfiles();
+        if (!state.profile) { const p = state.profiles.find((x) => x.id === r.id); if (p) setProfile(p); }
+        renderMe(); renderProfiles(); renderFolders(); loadStats(); loadList();
+        if (picker.classList.contains('open')) openPicker();
+      } catch (err) { toast(err.message, true); }
+      return;
+    }
+    if (e.target.closest('[data-del]')) {
+      const p = state.profiles.find((x) => x.id === row.dataset.id); if (!p) return;
+      if (!confirm(`¿Borrar el perfil "${p.name}"?\n\nNo se borra ningún correo.`)) return;
+      try {
+        await post('/api/profiles/delete', { id: p.id }); toast('Perfil borrado');
+        await loadProfiles();
+        if (state.profile?.id === p.id || !state.profile) { localStorage.removeItem('profile'); setProfile(null); closeProfiles(); openPicker(); }
+        renderMe(); renderProfiles();
+      } catch (err) { toast(err.message, true); }
+    }
+  });
+  $('#prof-list').addEventListener('input', (e) => {
+    if (e.target.dataset.f !== 'color' && e.target.dataset.f !== 'name') return;
+    const row = e.target.closest('.prof-row'); const d = rowData(row);
+    $('[data-av]', row).innerHTML = avatarHtml(d, 'md');
+  });
+  // Foto: se recorta al centro y se reduce a 160x160 en el navegador (unos 10-20 KB)
+  $('#prof-photo').onchange = async (e) => {
+    const file = e.target.files[0]; e.target.value = '';
+    if (!file || !photoTarget) return;
+    try {
+      const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(file); });
+      const side = Math.min(img.naturalWidth, img.naturalHeight);
+      const c = document.createElement('canvas'); c.width = c.height = 160;
+      c.getContext('2d').drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, 160, 160);
+      URL.revokeObjectURL(img.src);
+      const url = c.toDataURL('image/jpeg', 0.85);
+      photoTarget.dataset.avatar = url;
+      $('[data-av]', photoTarget).innerHTML = avatarHtml({ ...rowData(photoTarget), avatar: url }, 'md');
+      toast('Foto lista: pulsa Guardar');
+    } catch { toast('No se pudo leer la imagen', true); }
+  };
+  $('#prof-close').onclick = closeProfiles;
+  profModal.addEventListener('click', (e) => { if (e.target === profModal) closeProfiles(); });
+
   // ---------- buscador / filtros ----------
   let qT;
   $('#q').addEventListener('input', (e) => { clearTimeout(qT); qT = setTimeout(() => { state.q = e.target.value.trim(); loadList(); }, 300); });
@@ -488,12 +671,11 @@
     go(e.target.value);
   };
   $('#more').onclick = () => loadList(true);
-  $('#logout').onclick = async () => { await post('/api/logout').catch(() => {}); location.href = '/login'; };
 
   // ---------- atajos de teclado ----------
   document.addEventListener('keydown', (e) => {
     if (e.target.closest('input,textarea,select') || e.metaKey || e.ctrlKey || e.altKey) {
-      if (e.key === 'Escape') { closeCompose(); closeAddrs(); e.target.blur?.(); }
+      if (e.key === 'Escape') { closeCompose(); closeAddrs(); closeProfiles(); e.target.blur?.(); }
       return;
     }
     const idx = state.items.findIndex((x) => x.id === state.openId);
@@ -505,7 +687,7 @@
       case '#': if (state.open) act('delete'); break;
       case 'j': if (state.items[idx + 1]) go(state.view, state.items[idx + 1].id); break;
       case 'k': if (idx > 0) go(state.view, state.items[idx - 1].id); break;
-      case 'Escape': if (modal.classList.contains('open')) closeAddrs(); else if (sheet.classList.contains('open')) closeCompose(); else if (state.openId) go(state.view); break;
+      case 'Escape': if (profModal.classList.contains('open')) closeProfiles(); else if (picker.classList.contains('open')) { if (state.profile) closePicker(); } else if (modal.classList.contains('open')) closeAddrs(); else if (sheet.classList.contains('open')) closeCompose(); else if (state.openId) go(state.view); break;
     }
   });
 
@@ -524,6 +706,10 @@
     try {
       state.config = await api('/api/config');
     } catch {}
+    await loadProfiles();
+    const saved = state.profiles.find((p) => p.id === localStorage.getItem('profile'));
+    if (saved || state.profiles.length === 1) setProfile(saved || state.profiles[0]);
+    else { renderMe(); openPicker(); }
     await Promise.all([loadStats(), route()]);
     // refresco suave cada 60 s (solo si la pestaña está visible)
     setInterval(() => { if (document.visibilityState === 'visible' && !sheet.classList.contains('open')) { loadStats(); if (!state.cursor || state.items.length <= 40) loadList(); } }, 60000);

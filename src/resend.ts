@@ -1,5 +1,6 @@
 import type { Env } from './env';
 import { senders } from './addresses';
+import { r2HasRoom } from './receive';
 import { getSignature } from './signatures';
 import { escapeHtml, json, makeSnippet, newId } from './util';
 
@@ -221,7 +222,7 @@ export async function handleSend(req: Request, env: Env): Promise<Response> {
     const bytes = Uint8Array.from(atob(a.content), (c) => c.charCodeAt(0));
     let r2Key: string | null = null;
     let inline: Uint8Array | null = null;
-    if (bytes.byteLength > 100 * 1024 && env.ATTACHMENTS) {
+    if (bytes.byteLength > 100 * 1024 && env.ATTACHMENTS && (await r2HasRoom(env, bytes.byteLength))) {
       r2Key = `att/${id}/${attId}`;
       await env.ATTACHMENTS.put(r2Key, bytes, { httpMetadata: { contentType: a.content_type || 'application/octet-stream' } });
     } else if (bytes.byteLength <= 100 * 1024) inline = bytes;

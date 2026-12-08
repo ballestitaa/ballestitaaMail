@@ -11,6 +11,8 @@ export interface Env {
   DEFAULT_FROM: string;
   DAILY_SEND_LIMIT: string;
   MONTHLY_SEND_LIMIT: string;
+  /** Tope de almacenamiento en R2 en GB (gratis hasta 10 GB) */
+  R2_MAX_GB?: string;
 
   // secretos (wrangler secret put / .dev.vars)
   APP_PASSWORD: string;

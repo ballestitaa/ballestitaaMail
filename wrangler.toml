@@ -42,6 +42,9 @@ DEFAULT_FROM = "santi@ballestitaa.dev"
 # Límites del plan gratis de Resend (el Worker se niega a pasarlos)
 DAILY_SEND_LIMIT = "100"
 MONTHLY_SEND_LIMIT = "3000"
+# Tope de R2 (gratis hasta 10 GB). Al llegar, los adjuntos grandes nuevos se guardan
+# solo como metadatos (nombre y tamaño) y no se sube nada más a R2.
+R2_MAX_GB = "8"
 
 # Secretos (NO aquí): APP_PASSWORD, SESSION_SECRET, RESEND_API_KEY
 #   npx wrangler secret put APP_PASSWORD

@@ -7,6 +7,21 @@ import { bareAddress, htmlToText, makeSnippet, newId, parseAuthResults, toUint8 
 
 /** Adjuntos mayores que esto van a R2; los menores, inline en D1. */
 const R2_THRESHOLD = 100 * 1024;
+/**
+ * Tope de seguridad para R2 (el plan gratis incluye 10 GB/mes; por encima Cloudflare cobra).
+ * Se configura en wrangler.toml (R2_MAX_GB, por defecto 8). Si se alcanza, los adjuntos
+ * grandes nuevos se guardan solo como metadatos y el correo se recibe igual.
+ */
+export async function r2HasRoom(env: Env, bytes: number): Promise<boolean> {
+  const maxBytes = Number(env.R2_MAX_GB || 8) * 1024 ** 3;
+  // Adjuntos en R2 + HTML grandes en R2 (contados de forma conservadora a 1 MiB cada uno)
+  const row = await env.DB.prepare(
+    `SELECT COALESCE((SELECT SUM(size_bytes) FROM attachments WHERE r2_key IS NOT NULL), 0)
+          + (SELECT COUNT(*) FROM emails WHERE body_r2_key IS NOT NULL) * 1048576 AS used`,
+  ).first<{ used: number }>();
+  return (row?.used ?? 0) + bytes <= maxBytes;
+}
+
 /** Sin R2, máximo que guardamos inline en D1 (una fila de D1 admite ~2 MB). */
 const D1_MAX_INLINE_NO_R2 = 1.5 * 1024 * 1024;
 /** HTML mayor que esto va a R2 (o se descarta si no hay R2, quedándonos con el texto). */
@@ -89,7 +104,7 @@ export async function handleEmail(message: ForwardableEmailMessage, env: Env, _c
   let bodyHtml: string | null = parsed.html ?? null;
   let bodyR2Key: string | null = null;
   if (bodyHtml && bodyHtml.length > HTML_INLINE_MAX) {
-    if (r2) {
+    if (r2 && (await r2HasRoom(env, 1048576))) {
       bodyR2Key = `body/${id}.html`;
       await r2.put(bodyR2Key, bodyHtml, { httpMetadata: { contentType: 'text/html; charset=utf-8' } });
       r2Written.push(bodyR2Key);
@@ -103,7 +118,7 @@ export async function handleEmail(message: ForwardableEmailMessage, env: Env, _c
     const attId = newId();
     let r2Key: string | null = null;
     let inline: Uint8Array | null = null;
-    if (bytes.byteLength > R2_THRESHOLD && r2) {
+    if (bytes.byteLength > R2_THRESHOLD && r2 && (await r2HasRoom(env, bytes.byteLength))) {
       r2Key = `att/${id}/${attId}`;
       await r2.put(r2Key, bytes, {
         httpMetadata: { contentType: att.mimeType || 'application/octet-stream' },
@@ -111,8 +126,9 @@ export async function handleEmail(message: ForwardableEmailMessage, env: Env, _c
       });
       r2Written.push(r2Key);
     } else if (bytes.byteLength <= (r2 ? R2_THRESHOLD : D1_MAX_INLINE_NO_R2)) {
+      // pequeño: inline en D1
       inline = bytes;
-    } // else: demasiado grande y sin R2 -> solo metadatos
+    } // else: grande y (sin R2 o R2 lleno) -> solo metadatos
     attStmts.push(
       env.DB.prepare(
         `INSERT INTO attachments (id, email_id, filename, content_type, size_bytes, r2_key, content, content_id)

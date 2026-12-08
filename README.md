@@ -392,7 +392,7 @@ El MX tiene TTL Auto (5 min) en Cloudflare, así que el rollback surte efecto en
 |---|---|---|
 | Workers Free | 100.000 req/día, 10 ms CPU | El filtro de tamaño/bloqueo va antes de parsear; el MIME se lee una vez; sin dependencias pesadas en el frontend. Un correo con adjuntos enormes puede rozar el límite de CPU: si pasa, Cloudflare devuelve error temporal y el remitente reintenta. |
 | D1 Free | 100.000 escrituras/día, 5M lecturas/día, 500 MB | 1 escritura por correo + 1 por adjunto. Listas paginadas por cursor (no `OFFSET`). La búsqueda usa `LIKE` (recorre la tabla): de sobra hasta decenas de miles de correos. Los adjuntos > 100 KB van a R2 para no llenar los 500 MB. |
-| R2 Free | 10 GB, 1M escrituras/mes | Solo adjuntos > 100 KB y HTML > 512 KB. |
+| R2 Free | 10 GB, 1M escrituras/mes | Solo adjuntos > 100 KB y HTML > 512 KB. **Tope duro en el código: `R2_MAX_GB = "8"`** (wrangler.toml). Al llegar, no se sube nada más a R2: el correo entra igual y del adjunto se guardan nombre y tamaño. Borrar correos de la papelera libera espacio. |
 | Resend Free | 100/día, 3.000/mes, 1 dominio | Contador en `send_log`; el Worker rechaza el envío n.º 101 del día. |
 | Email Routing | 25 MiB por mensaje | Regla `tamaño máximo` en `filters.ts`. |
 

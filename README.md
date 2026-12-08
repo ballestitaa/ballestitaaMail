@@ -314,15 +314,19 @@ Logs en vivo: `npx wrangler tail` (cada correo deja una línea `{"evt":"stored",
 
 No toques los registros de Vercel (`@` A/ALIAS/CNAME y `www`). Antes de empezar: **Cloudflare → DNS → Records → Export** y guarda el archivo (es tu copia para el rollback). Apunta la prioridad exacta del MX actual `hi.deomail.com`.
 
+> **La zona `ballestitaa.dev` tiene que estar en la misma cuenta de Cloudflare que el Worker** (Email Routing y los dominios personalizados lo exigen). Si el dominio está en otra cuenta, añade la zona a la cuenta del Worker (*Add a domain*, plan Free), comprueba que se copian todos los registros (A de Vercel, `www`, MX, SPF, DKIM de deomail, DMARC, verificación de Google), pon los registros de Vercel en **DNS only** (nube gris), confirma que DNSSEC está apagado en el registrador y cambia allí los nameservers (en Sav.com: pestaña *Overview*, no *Hosts*).
+
 ### Fase A · Envío con Resend (se puede hacer ya, no afecta a la recepción)
 
 | Tipo | Nombre | Contenido | Prioridad | Proxy |
 |---|---|---|---|---|
-| MX | `send` | `feedback-smtp.<región>.amazonses.com` (el valor exacto que te dé Resend) | 10 | — |
-| TXT | `send` | `v=spf1 include:amazonses.com ~all` | — | DNS only |
+| CNAME | `send` | `send.forge.rmta.net` | — | DNS only |
+| CNAME | `rsend` | `rsend-euw1.forge.rmta.net` | — | DNS only |
 | TXT | `resend._domainkey` | `p=MIGfMA0…` (clave DKIM que te dé Resend) | — | DNS only |
 
-Estos registros van en `send.ballestitaa.dev` y en el selector `resend`, así que no chocan con el MX de deomail ni con tu SPF raíz.
+> Resend cambió su formato: ya no pide el MX/TXT de `amazonses.com` en `send`. Copia siempre los registros exactos que muestre **Resend → Domains** (pestaña *Manual setup*; no uses *Auto configure* si la zona está en otra cuenta de Cloudflare). Deja **Enable receiving** apagado en Resend: la recepción la hace Email Routing. Los CNAME **deben** ir en nube gris o Resend no los verifica.
+
+Estos registros van en `send`, `rsend` y el selector `resend`, así que no chocan con el MX de deomail ni con tu SPF raíz.
 
 ### Fase B · Transición (antes del cambio de MX)
 
@@ -343,7 +347,7 @@ Debe haber **un solo** TXT que empiece por `v=spf1` en `@`: edita el actual, no 
 | TXT | `cf2024-1._domainkey` | clave DKIM que muestra Email Routing | — |
 | ~~MX~~ | ~~`@`~~ | ~~`hi.deomail.com`~~ → **se borra** | |
 
-Email Routing añade estos registros por ti al pulsar *Add records and enable*. Las prioridades exactas las verás en **Email → Email Routing → Settings → DNS records**.
+**Orden importante:** Cloudflare no deja activar Email Routing mientras exista un MX de otro proveedor (*"Non-Cloudflare MX records exist"*). Por eso primero se prepara todo (Worker, catch-all, pruebas con `wrangler dev`), después **borras el MX de deomail** y, a los segundos, activas Email Routing (*Add records and enable*), que añade los 3 MX y el DKIM por ti. Los remitentes reintentan durante horas, así que ese hueco no pierde correo. Rollback: `MX · @ · hi.deomail.com · prioridad 10`. Las prioridades exactas las verás en **Email → Email Routing → Settings → DNS records**.
 
 ### Fase D · Limpieza (1–2 semanas después, si ya no usas deomail para nada)
 
